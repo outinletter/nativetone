@@ -455,6 +455,20 @@ final class KeyboardViewController: UIInputViewController {
         shown = new
     }
 
+    /// When typing pauses, the syllable shown only in the bar is put into the field too, so tapping the host
+    /// app's send button right after the last key does not drop it. The next key's sync takes it back out.
+    private var idleCommit: DispatchWorkItem?
+    private func scheduleIdleCommit() {
+        idleCommit?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.barComposes, !self.composer.composing.isEmpty else { return }
+            self.flushSync()
+            self.applyToField(self.composer.text)
+        }
+        idleCommit = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
     /// The word is done (space, punctuation, return, cursor move, language switch): its text simply stays in the field.
     private func finishWord() {
         flushSync()
@@ -753,7 +767,7 @@ final class KeyboardViewController: UIInputViewController {
         if isCompose && !composeText.isEmpty {
             if language == .korean { composer.backspace() } else { latin.backspace() }
             syncField()
-            if language == .korean { showLiveComposing() }
+            if language == .korean { showLiveComposing(); scheduleIdleCommit() }
         } else {
             flushSync()      // a pending word update must reach the field before we delete behind it
             ownDelete()
@@ -809,6 +823,7 @@ final class KeyboardViewController: UIInputViewController {
             composer.input(ch)
             syncField()
             showLiveComposing()
+            scheduleIdleCommit()
         } else {
             finishWord()
             ownInsert(s)
