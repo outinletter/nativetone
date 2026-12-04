@@ -7,6 +7,8 @@ struct HistoryPage: View {
     @State private var toastVisible = false
     @State private var toastTask: Task<Void, Never>?
     @State private var expanded: Set<Date> = []   // every day starts closed
+    @State private var confirmingClear = false
+    @State private var dayToDelete: [UUID]?   // non-nil while the day-delete alert is up
 
     /// Items grouped by calendar day, newest day first.
     private var groups: [(day: Date, items: [HistoryItem])] {
@@ -74,9 +76,11 @@ struct HistoryPage: View {
                     .listRowSeparator(.hidden)
                     // Swipe left on a date to delete everything saved that day.
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) { history.delete(group.items.map(\.id)) } label: {
+                        // No destructive role: the row must stay until the deletion is confirmed.
+                        Button { dayToDelete = group.items.map(\.id) } label: {
                             Label(L("삭제", "Delete"), systemImage: "trash")
                         }
+                        .tint(.red)
                     }
 
                     if open {
@@ -123,10 +127,30 @@ struct HistoryPage: View {
         .toolbar {
             if !history.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(L("비우기", "Clear"), role: .destructive) { history.clear() }
+                    Button(L("비우기", "Clear"), role: .destructive) { confirmingClear = true }
                         .font(.subheadline)
                 }
             }
+        }
+        .alert(L("기록을 모두 삭제할까요?", "Delete all history?"), isPresented: $confirmingClear) {
+            Button(L("모두 삭제", "Delete All"), role: .destructive) {
+                history.clear()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            Button(L("취소", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("삭제한 기록은 되돌릴 수 없어요.", "This can't be undone."))
+        }
+        .alert(L("이 날짜의 기록을 삭제할까요?", "Delete this day's history?"),
+               isPresented: Binding(get: { dayToDelete != nil }, set: { if !$0 { dayToDelete = nil } }),
+               presenting: dayToDelete) { ids in
+            Button(L("삭제", "Delete"), role: .destructive) {
+                history.delete(ids)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            Button(L("취소", "Cancel"), role: .cancel) {}
+        } message: { ids in
+            Text(L("\(ids.count)개 항목이 삭제되며 되돌릴 수 없어요.", "\(ids.count) item(s) will be deleted. This can't be undone."))
         }
     }
 
