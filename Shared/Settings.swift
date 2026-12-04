@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 struct KeyboardRecord: Codable {
     let text: String
@@ -70,18 +70,6 @@ enum InputLanguage: String, CaseIterable, Identifiable {
 }
 
 /// Keyboard height preset (points, excluding the Korean compose bar).
-enum HapticStrength: String, CaseIterable, Identifiable {
-    case light, medium, strong
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .light: return L("약하게", "Light")
-        case .medium: return L("보통", "Medium")
-        case .strong: return L("강하게", "Strong")
-        }
-    }
-}
-
 enum KeyboardHeight: String, CaseIterable, Identifiable {
     case compact, normal, tall
     var id: String { rawValue }
@@ -152,8 +140,11 @@ enum AppSettings {
         static let showNumberRow = "showNumberRow"
         static let autoCapitalize = "autoCapitalize"
         static let hapticStrength = "hapticStrength"
+        static let hapticLevel = "hapticLevel"
         static let keyPopup = "keyPopup"
         static let doubleSpacePeriod = "doubleSpacePeriod"
+        static let autoComplete = "autoComplete"
+        static let autoCorrect = "autoCorrect"
     }
 
     /// Master switch for AI rewriting in the keyboard. Off = a plain keyboard that sends nothing (default on).
@@ -235,10 +226,17 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: Key.haptics) }
     }
 
-    /// Keyboard: how strong the key haptic is (default light).
-    static var hapticStrength: HapticStrength {
-        get { HapticStrength(rawValue: defaults.string(forKey: Key.hapticStrength) ?? "") ?? .light }
-        set { defaults.set(newValue.rawValue, forKey: Key.hapticStrength) }
+    /// Keyboard: key haptic strength, 1 (weakest) to 5 (default 1). Carries over the old three-step setting.
+    static var hapticLevel: Int {
+        get {
+            if let v = defaults.object(forKey: Key.hapticLevel) as? Int { return min(max(v, 1), 5) }
+            switch defaults.string(forKey: Key.hapticStrength) {
+            case "medium": return 3
+            case "strong": return 4
+            default: return 1
+            }
+        }
+        set { defaults.set(newValue, forKey: Key.hapticLevel) }
     }
 
     /// Keyboard: the enlarged preview bubble above a pressed key (default on).
@@ -251,6 +249,18 @@ enum AppSettings {
     static var doubleSpacePeriod: Bool {
         get { defaults.object(forKey: Key.doubleSpacePeriod) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.doubleSpacePeriod) }
+    }
+
+    /// Keyboard: word suggestions above the keys while typing (default on).
+    static var autoComplete: Bool {
+        get { defaults.object(forKey: Key.autoComplete) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.autoComplete) }
+    }
+
+    /// Keyboard: fix misspelled English words on space or punctuation (default on).
+    static var autoCorrect: Bool {
+        get { defaults.object(forKey: Key.autoCorrect) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.autoCorrect) }
     }
 
     /// Keyboard: a row of 1–0 above the letters (default off).
@@ -287,5 +297,26 @@ enum AppSettings {
     static var hasSeenGuide: Bool {
         get { defaults.bool(forKey: Key.hasSeenGuide) }
         set { defaults.set(newValue, forKey: Key.hasSeenGuide) }
+    }
+}
+
+/// Key-press haptic, shared by the keyboard and the app's strength preview. Level 1 is the selection tick,
+/// the shortest system haptic, made for rapid repeats; higher levels are increasingly firm impacts.
+enum Haptics {
+    static var enabled = AppSettings.haptics
+    static var level = AppSettings.hapticLevel
+    private static let tick = UISelectionFeedbackGenerator()
+    private static let soft = UIImpactFeedbackGenerator(style: .light)
+    private static let firm = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    static func tap() {
+        guard enabled else { return }
+        switch level {
+        case 1: tick.selectionChanged(); tick.prepare()
+        case 2: soft.impactOccurred(intensity: 0.7); soft.prepare()
+        case 3: firm.impactOccurred(intensity: 0.7); firm.prepare()
+        case 4: firm.impactOccurred(); firm.prepare()
+        default: heavy.impactOccurred(); heavy.prepare()
+        }
     }
 }

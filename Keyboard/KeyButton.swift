@@ -16,24 +16,6 @@ enum KeyboardTheme {
         ? UIColor(red: 0.04, green: 0.08, blue: 0.15, alpha: 1) : .white }
 }
 
-/// Key-press haptic. Light is the selection tick, the shortest system haptic, made for rapid repeats
-/// so every key in a fast burst still gets its tap; medium and strong use short impacts.
-enum Haptics {
-    static var enabled = AppSettings.haptics
-    static var strength = AppSettings.hapticStrength
-    private static let tick = UISelectionFeedbackGenerator()
-    private static let soft = UIImpactFeedbackGenerator(style: .light)
-    private static let firm = UIImpactFeedbackGenerator(style: .medium)
-    static func tap() {
-        guard enabled else { return }
-        switch strength {
-        case .light: tick.selectionChanged(); tick.prepare()
-        case .medium: soft.impactOccurred(); soft.prepare()
-        case .strong: firm.impactOccurred(); firm.prepare()
-        }
-    }
-}
-
 final class KeyButton: UIButton {
     enum Style { case letter, special }
 
@@ -162,5 +144,30 @@ final class KeyButton: UIButton {
     private func endRepeat() {
         delayTimer?.invalidate(); delayTimer = nil
         repeatTimer?.invalidate(); repeatTimer = nil
+    }
+}
+
+/// Holds the key rows and covers the whole area below the bar. A touch that lands in a gap between keys
+/// or in a side margin goes to the nearest key, like the system keyboard, instead of being dropped.
+final class KeyAreaView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if hit is KeyButton || hit is FlickKey { return hit }
+        guard hit != nil else { return nil }
+        var best: UIView?
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        func search(_ view: UIView) {
+            for sub in view.subviews where !sub.isHidden {
+                if sub is KeyButton || sub is FlickKey {
+                    let f = sub.convert(sub.bounds, to: self)
+                    let d = hypot(max(f.minX - point.x, 0, point.x - f.maxX), max(f.minY - point.y, 0, point.y - f.maxY))
+                    if d < bestDistance { best = sub; bestDistance = d }
+                } else {
+                    search(sub)
+                }
+            }
+        }
+        search(self)
+        return best ?? hit
     }
 }

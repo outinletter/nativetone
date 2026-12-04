@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private static let barOverhang: CGFloat = 17
     private let bar = SuggestionBarView(overhang: KeyboardViewController.barOverhang)
     private let keysStack = UIStackView()
+    private let keyArea = KeyAreaView()
     private var layer: Layer = .letters
     private var shifted = false
     private var capsLock = false
@@ -119,7 +120,9 @@ final class KeyboardViewController: UIInputViewController {
         keysStack.distribution = .fillEqually
         keysStack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(bar)
-        view.addSubview(keysStack)
+        keyArea.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyArea)
+        keyArea.addSubview(keysStack)
 
         // The space above the first key row matches the gap between rows.
         keysTop = keysStack.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: Self.rowGap)
@@ -133,6 +136,10 @@ final class KeyboardViewController: UIInputViewController {
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: Self.barHeight + Self.barOverhang),
             keysTop,
+            keyArea.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            keyArea.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyArea.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            keyArea.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             keysStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
             keysStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
             keysStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
@@ -153,13 +160,18 @@ final class KeyboardViewController: UIInputViewController {
         bar.onSelectAll = { [weak self] in self?.selectAll() }
         bar.onStateChange = { [weak self] in self?.updateReturnLabel() }
 
+        bar.onCandidate = { [weak self] in self?.applyCandidate(at: $0) }
+        requestSupplementaryLexicon { [weak self] lexicon in
+            DispatchQueue.main.async { self?.lexicon = lexicon }
+        }
+
         rebuildKeys()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         Haptics.enabled = AppSettings.haptics
-        Haptics.strength = AppSettings.hapticStrength
+        Haptics.level = AppSettings.hapticLevel
         KeyButton.popupEnabled = AppSettings.keyPopup
         tone = AppSettings.tone
         bar.setTone(tone)
@@ -187,11 +199,19 @@ final class KeyboardViewController: UIInputViewController {
             rebuildKeys()
         }
         finishWord()
+        clearCandidates()
+        lastCorrection = nil
         refreshPasteHint()
         refreshMirror()
         heightConstraint.constant = currentHeight()
         bar.set(.idle)
         updateAutoShift()
+    }
+
+    /// The system's screen-edge gestures hold back touches on the outermost keys; deliver them at once.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -207,6 +227,7 @@ final class KeyboardViewController: UIInputViewController {
         updateAutoShift()
         refreshPasteHint()
         scheduleMirror()
+        scheduleCandidates()
         // The cursor was moved (or the field changed) behind our back: the word buffer no longer matches the field.
         if !shown.isEmpty, Date() > ownUntil {
             let before = textDocumentProxy.documentContextBeforeInput ?? ""
@@ -719,6 +740,7 @@ final class KeyboardViewController: UIInputViewController {
     /// SmartBoard-style: once typing pauses, a natural version appears above the keys by itself.
     private func scheduleAutoSuggest() {
         scheduleMirror()
+        scheduleCandidates()
         autoTimer?.invalidate()
         guard aiOn, AppSettings.autoSuggest, hasFullAccess else { return }
         autoTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
@@ -726,10 +748,138 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    // MARK: - Word suggestions and auto-correct (on device, UITextChecker)
+
+    private let checker = UITextChecker()
+    private var lexicon: UILexicon?
+    private var candidateWork: DispatchWorkItem?
+    private var candidateWord = ""
+    /// The last automatic fix, so one backspace right after it brings the typed word back.
+    private var lastCorrection: (original: String, inserted: String)?
+    /// Words the user restored; they are not corrected again.
+    private var keptWords: Set<String> = []
+
+    /// UITextChecker covers English here; it has no Korean (see KoreanWords).
+    private var checkerLanguage: String? {
+        language == .english && UITextChecker.availableLanguages.contains("en_US") ? "en_US" : nil
+    }
+
+    /// Fields that ask for no correction (addresses, codes, user names) are left alone.
+    private var allowsWordHelp: Bool {
+        if textDocumentProxy.autocorrectionType == .no { return false }
+        switch textDocumentProxy.keyboardType {
+        case .emailAddress, .URL: return false
+        default: return true
+        }
+    }
+
+    /// The word right before the caret, including a Korean syllable that is so far only in the bar.
+    private func currentWord() -> String {
+        flushSync()
+        var before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if language == .korean, !composer.isEmpty, before.hasSuffix(shown) {
+            before = String(before.dropLast(shown.count)) + composer.committed + composer.composing
+        }
+        return String(before.reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed())
+    }
+
+    private func clearCandidates() {
+        candidateWork?.cancel()
+        candidateWord = ""
+        bar.candidates = []
+    }
+
+    /// Looked up only after a very short pause, so a fast burst of keys costs nothing extra.
+    private func scheduleCandidates() {
+        candidateWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.updateCandidates() }
+        candidateWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private func updateCandidates() {
+        let korean = language == .korean
+        guard AppSettings.autoComplete, allowsWordHelp, selection == nil, korean || checkerLanguage != nil else { clearCandidates(); return }
+        let word = currentWord()
+        guard !word.isEmpty else { clearCandidates(); return }
+        var found = lexiconMatches(word)
+        if korean {
+            found += KoreanWords.suggestions(for: word, limit: 2)
+        } else if let lang = checkerLanguage {
+            let range = NSRange(location: 0, length: word.utf16.count)
+            if checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: lang).location != NSNotFound {
+                found += (checker.guesses(forWordRange: range, in: word, language: lang) ?? []).prefix(2)
+            }
+            found += (checker.completions(forPartialWordRange: range, in: word, language: lang) ?? []).prefix(3)
+        }
+        var list = [word]
+        for w in found where !list.contains(w) && list.count < 3 { list.append(w) }
+        candidateWord = word
+        bar.candidates = list.count > 1 ? list : []
+    }
+
+    /// Text replacements and names the user saved on this device.
+    private func lexiconMatches(_ word: String) -> [String] {
+        let key = word.lowercased()
+        return (lexicon?.entries ?? []).filter { $0.userInput.lowercased() == key && $0.documentText != word }.map(\.documentText)
+    }
+
+    private func applyCandidate(at index: Int) {
+        guard index < bar.candidates.count else { return }
+        let chosen = bar.candidates[index]
+        finishWord()
+        guard currentWord() == candidateWord, !candidateWord.isEmpty else { clearCandidates(); return }
+        invalidateSuggestion()
+        lastCorrection = nil
+        if chosen == candidateWord {
+            keptWords.insert(chosen)
+        } else {
+            for _ in 0..<candidateWord.count { ownDelete() }
+            ownInsert(chosen)
+        }
+        ownInsert(" ")
+        clearCandidates()
+        updateAutoShift()
+        scheduleAutoSuggest()
+    }
+
+    /// English only: called before a space or punctuation mark goes in.
+    private func autoCorrect(before boundary: String) {
+        guard AppSettings.autoCorrect, language == .english, allowsWordHelp,
+              [" ", ".", ",", "?", "!", "\n"].contains(boundary), let lang = checkerLanguage else { return }
+        let word = currentWord()
+        guard !word.isEmpty, !keptWords.contains(word) else { return }
+        var fix = lexiconMatches(word).first
+        // Capitals inside a word, and one-letter words, are left as typed (names, acronyms).
+        if fix == nil, word.count > 1, !word.dropFirst().contains(where: \.isUppercase) {
+            let range = NSRange(location: 0, length: word.utf16.count)
+            if checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: lang).location != NSNotFound {
+                fix = checker.guesses(forWordRange: range, in: word, language: lang)?.first
+            }
+        }
+        guard let fix, fix != word else { return }
+        for _ in 0..<word.count { ownDelete() }
+        ownInsert(fix)
+        lastCorrection = (word, fix + boundary)
+    }
+
+    private func undoCorrection() -> Bool {
+        guard let c = lastCorrection else { return false }
+        lastCorrection = nil
+        flushSync()
+        guard (textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(c.inserted) else { return false }
+        for _ in 0..<c.inserted.count { ownDelete() }
+        ownInsert(c.original)
+        keptWords.insert(c.original)
+        return true
+    }
+
     // MARK: - Typing
 
     private func type(_ s: String) {
         deleteSelection()
+        lastCorrection = nil
+        autoCorrect(before: s)
         if language == .korean { typeKorean(s); return }
         if language == .japanese || language == .chinese { typeLatin(s); return }
         invalidateSuggestion()
@@ -764,6 +914,7 @@ final class KeyboardViewController: UIInputViewController {
     private func backspace() {
         if deleteSelection() { scheduleAutoSuggest(); return }
         invalidateSuggestion()
+        if undoCorrection() { updateAutoShift(); scheduleAutoSuggest(); return }
         if isCompose && !composeText.isEmpty {
             if language == .korean { composer.backspace() } else { latin.backspace() }
             syncField()
@@ -858,6 +1009,8 @@ final class KeyboardViewController: UIInputViewController {
         shifted = false
         capsLock = false
         layer = .letters
+        clearCandidates()
+        lastCorrection = nil
         heightConstraint.constant = currentHeight()
         bar.set(.idle)
         rebuildKeys()

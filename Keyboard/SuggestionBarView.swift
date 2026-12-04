@@ -31,6 +31,12 @@ final class SuggestionBarView: UIView, UIGestureRecognizerDelegate {
     /// Called with the character index the user tapped while composing.
     var onCaretTap: ((Int) -> Void)?
     var onStateChange: (() -> Void)?
+    var onCandidate: ((Int) -> Void)?
+    /// Word suggestions for the word being typed. They cover the top row unless a rewrite or notice is showing.
+    var candidates: [String] = [] {
+        didSet { if candidates != oldValue { renderCandidates() } }
+    }
+    private let candidateStack = UIStackView()
 
     private(set) var state: State = .idle
     private var tone: Tone = AppSettings.tone
@@ -138,6 +144,28 @@ final class SuggestionBarView: UIView, UIGestureRecognizerDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
 
+        candidateStack.axis = .horizontal
+        candidateStack.distribution = .fillEqually
+        candidateStack.isHidden = true
+        for i in 0..<3 {
+            let b = UIButton(type: .system)
+            b.titleLabel?.font = .preferredFont(forTextStyle: .callout)
+            b.titleLabel?.lineBreakMode = .byTruncatingTail
+            b.setTitleColor(.label, for: .normal)
+            b.addAction(UIAction { [weak self] _ in
+                Haptics.tap()
+                self?.onCandidate?(i)
+            }, for: .touchUpInside)
+            candidateStack.addArrangedSubview(b)
+        }
+        candidateStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(candidateStack)
+        NSLayoutConstraint.activate([
+            candidateStack.leadingAnchor.constraint(equalTo: topScroll.leadingAnchor),
+            candidateStack.trailingAnchor.constraint(equalTo: topScroll.trailingAnchor),
+            candidateStack.centerYAnchor.constraint(equalTo: topScroll.centerYAnchor),
+            candidateStack.heightAnchor.constraint(equalToConstant: 44),
+        ])
         addSubview(typedLabel)
         clearButton.setImage(UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .medium)), for: .normal)
         clearButton.tintColor = UIColor.systemGray      // the standard grey clear button
@@ -339,7 +367,27 @@ final class SuggestionBarView: UIView, UIGestureRecognizerDelegate {
     private static let composeFont = UIFont.systemFont(ofSize: 16)
     private static let caretWidth: CGFloat = 2
 
+    private func renderCandidates() {
+        let free: Bool
+        switch state {
+        case .idle, .loading: free = true
+        default: free = false
+        }
+        let show = free && !candidates.isEmpty
+        UIView.performWithoutAnimation {
+            candidateStack.isHidden = !show
+            topScroll.isHidden = show
+            for (i, view) in candidateStack.arrangedSubviews.enumerated() {
+                guard let b = view as? UIButton else { continue }
+                b.setTitle(i < candidates.count ? candidates[i] : "", for: .normal)
+                b.isEnabled = i < candidates.count
+            }
+            candidateStack.layoutIfNeeded()
+        }
+    }
+
     private func render() {
+        renderCandidates()
         renderTop()
         renderTyped()
     }

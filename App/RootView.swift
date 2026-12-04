@@ -13,11 +13,13 @@ struct RootView: View {
     @State private var japaneseLayout = AppSettings.japaneseLayout
     @State private var keyboardHeight = AppSettings.keyboardHeight
     @State private var haptics = AppSettings.haptics
-    @State private var hapticStrength = AppSettings.hapticStrength
+    @State private var hapticLevel = Double(AppSettings.hapticLevel)
     @State private var keyPopup = AppSettings.keyPopup
     @State private var doubleSpacePeriod = AppSettings.doubleSpacePeriod
     @State private var showNumberRow = AppSettings.showNumberRow
     @State private var autoCapitalize = AppSettings.autoCapitalize
+    @State private var autoComplete = AppSettings.autoComplete
+    @State private var autoCorrect = AppSettings.autoCorrect
     @State private var saveHistory = AppSettings.saveHistory
     @State private var aiEnabled = AppSettings.aiEnabled
     @State private var targetLanguage = AppSettings.targetLanguage
@@ -62,7 +64,6 @@ struct RootView: View {
         .onChange(of: japaneseLayout) { AppSettings.japaneseLayout = $1 }
         .onChange(of: keyboardHeight) { AppSettings.keyboardHeight = $1 }
         .onChange(of: haptics) { AppSettings.haptics = $1 }
-        .onChange(of: hapticStrength) { AppSettings.hapticStrength = $1 }
         .onChange(of: keyPopup) { AppSettings.keyPopup = $1 }
         .onChange(of: doubleSpacePeriod) { AppSettings.doubleSpacePeriod = $1 }
         .onChange(of: showNumberRow) { AppSettings.showNumberRow = $1 }
@@ -153,13 +154,31 @@ struct RootView: View {
             Toggle(L("숫자 키 줄 보이기", "Show number row"), isOn: $showNumberRow)
             Toggle(L("키 입력 진동", "Key haptics"), isOn: $haptics)
             if haptics {
-                Picker(L("진동 세기", "Haptic strength"), selection: $hapticStrength) {
-                    ForEach(HapticStrength.allCases) { Text($0.label).tag($0) }
+                VStack(alignment: .leading) {
+                    LabeledContent(L("진동 세기", "Haptic strength"), value: "\(Int(hapticLevel))")
+                    Slider(value: $hapticLevel, in: 1...5, step: 1) {
+                        Text(L("진동 세기", "Haptic strength"))
+                    } minimumValueLabel: {
+                        Text(L("약", "Low")).font(.footnote)
+                    } maximumValueLabel: {
+                        Text(L("강", "High")).font(.footnote)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .onChange(of: hapticLevel) {
+                    AppSettings.hapticLevel = Int($1)
+                    Haptics.enabled = true
+                    Haptics.level = Int($1)
+                    Haptics.tap()
                 }
             }
             Toggle(L("키 누를 때 크게 보기", "Key press preview"), isOn: $keyPopup)
             Toggle(L("스페이스 두 번으로 마침표", "Double-space period"), isOn: $doubleSpacePeriod)
             Toggle(L("문장 시작 자동 대문자", "Auto-capitalize sentences"), isOn: $autoCapitalize)
+            Toggle(L("단어 자동완성", "Word suggestions"), isOn: $autoComplete)
+                .onChange(of: autoComplete) { AppSettings.autoComplete = $1 }
+            Toggle(L("영어 자동 수정", "Auto-correct English"), isOn: $autoCorrect)
+                .onChange(of: autoCorrect) { AppSettings.autoCorrect = $1 }
         } header: {
             Theme.eyebrow(L("키보드", "Keyboard"))
         } footer: {
