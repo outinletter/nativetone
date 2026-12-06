@@ -607,11 +607,11 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let selectedTone = tone
-        let cacheKey = "fast|\(AppSettings.targetLanguage.rawValue)|\(sourceCode ?? "en")|\(selectedTone.rawValue)|\(AppSettings.explainLanguage.rawValue)|\(trimmed)"
+        let cacheKey = "fast|\(AppSettings.targetLanguage.rawValue)|\(AppSettings.extraLanguage?.rawValue ?? "-")|\(sourceCode ?? "en")|\(selectedTone.rawValue)|\(AppSettings.explainLanguage.rawValue)|\(trimmed)"
         task?.cancel()
         pending = nil
 
-        if let cached = cache[cacheKey] {
+        if let cached = cache[cacheKey] ?? AppSettings.cachedResult(for: cacheKey) {
             show(cached, line: line, trimmed: trimmed)
             return
         }
@@ -619,7 +619,8 @@ final class KeyboardViewController: UIInputViewController {
         bar.set(.loading)
         task = Task { [weak self] in
             do {
-                let r = try await NativeToneClient.shared.rewrite(
+                let extra = AppSettings.extraLanguage
+                async let main = NativeToneClient.shared.rewrite(
                     text: trimmed,
                     tone: selectedTone,
                     context: nil,
@@ -627,9 +628,18 @@ final class KeyboardViewController: UIInputViewController {
                     fast: true,
                     source: sourceCode
                 )
+                var r = try await main
+                if let extra, extra != AppSettings.targetLanguage {
+                    let second = try await NativeToneClient.shared.rewrite(
+                        text: trimmed, tone: selectedTone, context: nil,
+                        explainLanguage: AppSettings.explainLanguage,
+                        fast: true, source: sourceCode, target: extra)
+                    r = RewriteResult(best: "\(r.best) (\(second.best))", alternatives: r.alternatives, changes: r.changes)
+                }
                 guard let self, !Task.isCancelled else { return }
                 if self.cache.count > 30 { self.cache.removeAll() }
                 self.cache[cacheKey] = r
+                AppSettings.storeResult(r, for: cacheKey)
                 self.show(r, line: line, trimmed: trimmed)
             } catch {
                 guard let self, !Task.isCancelled else { return }

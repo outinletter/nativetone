@@ -1,4 +1,5 @@
 import UIKit
+import CryptoKit
 
 struct KeyboardRecord: Codable {
     let text: String
@@ -145,6 +146,8 @@ enum AppSettings {
         static let doubleSpacePeriod = "doubleSpacePeriod"
         static let autoComplete = "autoComplete"
         static let autoCorrect = "autoCorrect"
+        static let extraLanguage = "extraLanguage"
+        static let resultCache = "resultCache"
     }
 
     /// Master switch for AI rewriting in the keyboard. Off = a plain keyboard that sends nothing (default on).
@@ -169,6 +172,39 @@ enum AppSettings {
         get { TargetLanguage(rawValue: defaults.string(forKey: Key.targetLanguage) ?? "") ?? .english }
         set { defaults.set(newValue.rawValue, forKey: Key.targetLanguage) }
     }
+
+    /// Optional second language translated at the same time and appended in parentheses, e.g. "Hello (こんにちは)". Nil = off.
+    static var extraLanguage: TargetLanguage? {
+        get { TargetLanguage(rawValue: defaults.string(forKey: Key.extraLanguage) ?? "") }
+        set { defaults.set(newValue?.rawValue, forKey: Key.extraLanguage) }
+    }
+
+    private struct CachedResult: Codable { let key: String; let result: RewriteResult }
+
+    private static func hashed(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Offline reuse: results of earlier conversions, keyed by a hash of the request (original text is never stored).
+    /// Only kept while "save history" is on; newest 200.
+    static func cachedResult(for key: String) -> RewriteResult? {
+        guard saveHistory, let data = defaults.data(forKey: Key.resultCache),
+              let list = try? JSONDecoder().decode([CachedResult].self, from: data) else { return nil }
+        let h = hashed(key)
+        return list.last { $0.key == h }?.result
+    }
+
+    static func storeResult(_ result: RewriteResult, for key: String) {
+        guard saveHistory else { return }
+        var list = (try? JSONDecoder().decode([CachedResult].self, from: defaults.data(forKey: Key.resultCache) ?? Data())) ?? []
+        let h = hashed(key)
+        list.removeAll { $0.key == h }
+        list.append(CachedResult(key: h, result: result))
+        if list.count > 200 { list.removeFirst(list.count - 200) }
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Key.resultCache) }
+    }
+
+    static func clearResultCache() { defaults.removeObject(forKey: Key.resultCache) }
 
     static var japaneseLayout: JapaneseLayout {
         get { JapaneseLayout(rawValue: defaults.string(forKey: Key.japaneseLayout) ?? "") ?? .kana }

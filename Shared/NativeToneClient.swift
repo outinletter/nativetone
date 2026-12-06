@@ -43,7 +43,8 @@ final class NativeToneClient {
         context: String? = nil,
         explainLanguage: ExplainLanguage,
         fast: Bool = false,
-        source: String? = nil
+        source: String? = nil,
+        target: TargetLanguage? = nil
     ) async throws -> RewriteResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw NativeToneError.emptyInput }
@@ -65,7 +66,7 @@ final class NativeToneClient {
             uiLanguage: AppSettings.uiLanguage.rawValue,
             fast: fast,
             source: source,
-            target: AppSettings.targetLanguage.promptName
+            target: (target ?? AppSettings.targetLanguage).promptName
         ))
 
         let data: Data

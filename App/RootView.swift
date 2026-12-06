@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var tone = AppSettings.tone
     @State private var saveHistory = AppSettings.saveHistory
     @State private var targetLanguage = AppSettings.targetLanguage
+    @State private var extraLanguage = AppSettings.extraLanguage
 
     var body: some View {
         TabView {
@@ -47,6 +48,7 @@ struct RootView: View {
         }
         .onChange(of: tone) { AppSettings.tone = $1 }
         .onChange(of: targetLanguage) { AppSettings.targetLanguage = $1 }
+        .onChange(of: extraLanguage) { AppSettings.extraLanguage = $1 }
         .onChange(of: saveHistory) { AppSettings.saveHistory = $1 }
     }
 
@@ -84,6 +86,10 @@ struct RootView: View {
             }
             Picker(L("교정 언어", "Rewrite language"), selection: $targetLanguage) {
                 ForEach(TargetLanguage.allCases) { Text($0.nativeName).tag($0) }
+            }
+            Picker(L("동시 번역 (괄호)", "Also translate (in parentheses)"), selection: $extraLanguage) {
+                Text(L("없음", "Off")).tag(TargetLanguage?.none)
+                ForEach([TargetLanguage.japanese, .chinese, .korean]) { Text($0.nativeName).tag(Optional($0)) }
             }
             Picker(L("기본 톤", "Default tone"), selection: $tone) {
                 ForEach(Tone.allCases) { Text($0.label).tag($0) }

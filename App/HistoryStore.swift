@@ -65,6 +65,7 @@ final class HistoryStore: ObservableObject {
 
     func clear() {
         items.removeAll { !$0.isFavorite }
+        AppSettings.clearResultCache()
         save()
     }
 
