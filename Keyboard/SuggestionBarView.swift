@@ -302,7 +302,6 @@ final class SuggestionBarView: UIView, UIGestureRecognizerDelegate {
             switch tone {
             case .casual: symbol = "smiley"
             case .academic: symbol = "graduationcap"
-            case .slang: symbol = "bubble.left.and.bubble.right"
             }
             let icon: UIImage? = tone == .casual
                 ? Self.outlineSmiley()

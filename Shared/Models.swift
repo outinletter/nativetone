@@ -2,7 +2,7 @@ import Foundation
 
 /// Style presets cycled in the keyboard and chosen in the app.
 enum Tone: String, CaseIterable, Codable, Identifiable {
-    case casual, academic, slang
+    case casual, academic
 
     var id: String { rawValue }
 
@@ -11,7 +11,6 @@ enum Tone: String, CaseIterable, Codable, Identifiable {
         let raw = try decoder.singleValueContainer().decode(String.self)
         switch raw {
         case "academic", "polite": self = .academic
-        case "slang": self = .slang
         default: self = .casual
         }
     }
@@ -20,7 +19,6 @@ enum Tone: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .casual: return L("캐주얼", "Casual")
         case .academic: return L("학술", "Academic")
-        case .slang: return L("슬랭", "Slang")
         }
     }
 
@@ -29,7 +27,6 @@ enum Tone: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .casual: return L("캐주얼한", "casual")
         case .academic: return L("전문적이고 학술적인", "professional, academic")
-        case .slang: return L("슬랭이 섞인", "slangy")
         }
     }
 

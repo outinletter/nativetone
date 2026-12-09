@@ -1,11 +1,10 @@
 // NativeTone proxy for Cloudflare Workers (same API as server.mjs).
-// Secrets (wrangler secret put / dashboard): DEEPSEEK_API_KEY, optional NATIVETONE_APP_TOKEN.
+// Uses Workers AI (binding AI in wrangler.toml). Optional secrets/vars: NATIVETONE_APP_TOKEN, NATIVETONE_MODEL.
 const MAX_TEXT = 600;
 
 const TONES = {
   casual: 'Casual, relaxed native-speaker style, like texting a friend. Contractions are fine.',
   academic: 'Professional and academic style: precise, formal register suitable for papers, reports and business writing. No slang; avoid contractions.',
-  slang: 'Native-speaker slang style: informal and idiomatic, with natural current slang and colloquial expressions, the way young native speakers really talk. Keep it understandable and do not force profanity.',
 };
 
 function systemPrompt(language, fast = false, target = 'English') {
@@ -59,27 +58,21 @@ function normalize(obj) {
   return { best, alternatives, changes };
 }
 
+const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+
 async function rewrite(env, { text, tone, context, explainLanguage, fast, source, target }) {
-  const r = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${env.DEEPSEEK_API_KEY}` },
-    body: JSON.stringify({
-      model: env.NATIVETONE_MODEL || 'deepseek-chat',
-      max_tokens: fast ? 150 : 700,
-      temperature: 0.3,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: systemPrompt(explainLanguage, fast, target) },
-        { role: 'user', content: JSON.stringify({ tone: TONES[tone], context: context || null, source, text }) },
-      ],
-    }),
+  const data = await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, {
+    max_tokens: fast ? 1200 : 2500,
+    chat_template_kwargs: { enable_thinking: false },
+    reasoning_effort: 'low',
+    temperature: 0.3,
+    messages: [
+      { role: 'system', content: systemPrompt(explainLanguage, fast, target) },
+      { role: 'user', content: JSON.stringify({ tone: TONES[tone], context: context || null, source, text }) },
+    ],
   });
-  if (!r.ok) {
-    console.error('deepseek error', r.status, (await r.text()).slice(0, 300));
-    throw new Error('upstream');
-  }
-  const data = await r.json();
-  return normalize(extractJSON(data.choices?.[0]?.message?.content || ''));
+  const out = typeof data?.response === 'string' ? data.response : data?.choices?.[0]?.message?.content || '';
+  return normalize(extractJSON(out));
 }
 
 export default {
@@ -88,13 +81,12 @@ export default {
     try {
       const { pathname } = new URL(req.url);
       if (req.method === 'GET' && pathname === '/health') {
-        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || 'deepseek-chat', key: !!env.DEEPSEEK_API_KEY });
+        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || DEFAULT_MODEL, ai: !!env.AI });
       }
       if (req.method !== 'POST' || pathname !== '/v1/rewrite') return json(404, { error: 'not found' });
 
       const appToken = env.NATIVETONE_APP_TOKEN || '';
       if (appToken && req.headers.get('x-app-token') !== appToken) return json(401, { error: '인증에 실패했어요.' });
-      if (!env.DEEPSEEK_API_KEY) return json(500, { error: '서버에 API 키가 설정되지 않았어요.' });
 
       const body = await req.json().catch(() => ({}));
       en = body.uiLanguage === 'en';

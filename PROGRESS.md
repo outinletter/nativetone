@@ -10,6 +10,7 @@ _최초 생성: 2026-11-26 (자동 수집 정보 기반)_
 - **유형:** iOS
 - **경로:** `/Volumes/Data/Project/NativeTone`
 - **먼저 읽을 문서:** `README.md`
+- **프로젝트·스킴:** `NativeTone.xcodeproj`, 스킴 `NativeTone`(앱)·`NativeToneKeyboard`(키보드 확장)
 
 ## 현재 상태
 - App Store 1.2 출시 중. 1.3 출시됨. 1.4(빌드 16) 2026-12-07 심사 제출(심사 대기 중, 수동 출시 설정 아님: 기존 설정 따름)(심사 대기 중, 승인 후 자동 출시).
@@ -29,6 +30,7 @@ _최초 생성: 2026-11-26 (자동 수집 정보 기반)_
 - [ ] 구독 그룹 NativeTone-Free 정리(앱에 구독 기능 없음, 제품 ID monthly인데 기간 3개월)
 
 ## 주의사항 / 결정된 사항
+- 번역 서버는 Cloudflare Workers AI(모델은 `NATIVETONE_MODEL`로 교체 가능). DEEPSEEK_API_KEY 시크릿은 더 안 씀(server/server.mjs 로컬용만 남음). 모델이 추론형이라 `enable_thinking:false`·큰 max_tokens 필요.
 - 입력은 항상 호스트 입력창에 직접 들어가고, 상단 바는 미러와 제안만 보여 준다(바 전용 버퍼 방식은 글 유실 문제로 폐기).
 - 설치·TestFlight 업로드는 Release 빌드(`-configuration Release`, derivedData `/tmp/claude-501/nt-rel`). 업로드용 ExportOptions.plist는 임시 폴더에서 자주 사라지므로 매번 새로 만든다.
 - 빌드 번호는 Tools/generate_project.rb의 CURRENT_PROJECT_VERSION. 파일 추가·삭제 후 `ruby Tools/generate_project.rb` 실행.
@@ -39,6 +41,7 @@ _최초 생성: 2026-11-26 (자동 수집 정보 기반)_
 
 ## 최근 세션 로그
 <!-- 최신이 위로. 형식: YYYY-MM-DD — 한 일 / 남은 일 -->
+- 2026-12-10 — 슬랭 톤 삭제(저장된 slang은 casual로), 서버를 DeepSeek→Workers AI(gemma-4-26b-a4b-it, `[ai]` 바인딩)로 전환·배포, 기기 설치 / 처리방침(nativetone.html)의 DeepSeek 문구 수정·품질 기기 확인 남음
 - 2026-12-07 — 1.4(빌드 16) 심사 제출(새 기능 안내 한·일·중, 심사 메모 1.4 추가) / 심사 결과 대기
 - 2026-12-07 — 동시 번역(괄호), 변환 결과 오프라인 재사용(해시 키, 기록 저장 켜짐일 때만, 200개), 1.4(빌드 16) TestFlight 업로드·푸시 / 기기 확인 남음
 - 2026-12-04 — 1.3(빌드 15) 업로드·재심사 제출, 커밋·푸시 / 심사 결과·기기 확인 남음

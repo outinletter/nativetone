@@ -17,7 +17,6 @@ const RATE_LIMIT_PER_MIN = Number(process.env.RATE_LIMIT_PER_MIN || 60);
 const TONES = {
   casual: 'Casual, relaxed native-speaker style, like texting a friend. Contractions are fine.',
   academic: 'Professional and academic style: precise, formal register suitable for papers, reports and business writing. No slang; avoid contractions.',
-  slang: 'Native-speaker slang style: informal and idiomatic, with natural current slang and colloquial expressions, the way young native speakers really talk. Keep it understandable and do not force profanity.',
 };
 
 function systemPrompt(language, fast = false, target = 'English') {
