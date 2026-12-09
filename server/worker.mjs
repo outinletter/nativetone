@@ -58,7 +58,7 @@ function normalize(obj) {
   return { best, alternatives, changes };
 }
 
-const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 async function rewrite(env, { text, tone, context, explainLanguage, fast, source, target }) {
   const data = await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, {
