@@ -88,7 +88,7 @@ struct TypingPage: View {
                 Toggle(L("AI 교정", "AI rewriting"), isOn: $aiEnabled)
                 Toggle(L("입력하면 자동으로 교정", "Auto-suggest while typing"), isOn: $autoSuggest)
             } footer: {
-                Text(L("자동 교정을 켜면 입력을 멈출 때 현재 문장이 서버로 전송돼요.", "With auto-suggest on, the current sentence is sent to the server when you pause."))
+                Text(L("자동 교정을 켜면 입력을 멈출 때 현재 문장이 서버로 전송돼요. 중국어 한자 후보는 자동 교정을 꺼도 병음을 전송해요. AI 교정을 끄면 아무것도 보내지 않아요.", "With auto-suggest on, the current sentence is sent to the server when you pause. Chinese character suggestions send pinyin even with auto-suggest off. With AI rewriting off, nothing is sent."))
             }
             .listRowBackground(Theme.surface)
 
