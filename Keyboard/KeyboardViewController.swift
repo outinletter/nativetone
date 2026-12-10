@@ -63,7 +63,10 @@ final class KeyboardViewController: UIInputViewController {
         case .chinese: return "zh"
         }
     }
-    private func composeClear() { composer.clear(); latin.clear() }
+    private func composeClear() {
+        composer.clear(); latin.clear()
+        if language == .chinese { cancelHanzi(); bar.candidates = [] }
+    }
     private func languages() -> [Language] {
         let on = AppSettings.inputLanguages
         var list: [Language] = [.english]
@@ -752,10 +755,71 @@ final class KeyboardViewController: UIInputViewController {
         scheduleMirror()
         scheduleCandidates()
         autoTimer?.invalidate()
+        if hanziMode { scheduleHanzi(); return }
         guard aiOn, AppSettings.autoSuggest, hasFullAccess else { return }
         autoTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
             self?.triggerRewrite(auto: true)
         }
+    }
+
+    // MARK: - Chinese character candidates (pinyin -> hanzi)
+
+    /// Pinyin typed on the Chinese layout with Chinese as the rewrite language: the typed pinyin is converted to
+    /// characters, offered as candidates above the keys. (With another rewrite language the pinyin is translated instead.)
+    private var hanziMode: Bool {
+        language == .chinese && aiOn && hasFullAccess && AppSettings.targetLanguage == .chinese
+    }
+    private var hanziWork: DispatchWorkItem?
+    private var hanziTask: Task<Void, Never>?
+    private var hanziFor = ""
+    private var hanziCache: [String: [String]] = [:]
+
+    private var pinyinBuffer: String { latin.text.trimmingCharacters(in: .whitespaces) }
+
+    private func cancelHanzi() {
+        hanziWork?.cancel(); hanziTask?.cancel()
+        hanziFor = ""
+    }
+
+    private func scheduleHanzi() {
+        cancelHanzi()
+        let pinyin = pinyinBuffer
+        guard !pinyin.isEmpty, pinyin.count <= 60, pinyin.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "'") }) else {
+            bar.candidates = []
+            return
+        }
+        if let cached = hanziCache[pinyin] { hanziFor = pinyin; bar.candidates = cached; return }
+        bar.candidates = []
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.hanziTask = Task { [weak self] in
+                guard let list = try? await NativeToneClient.shared.hanzi(pinyin: pinyin), !list.isEmpty else { return }
+                guard let self, !Task.isCancelled, self.pinyinBuffer == pinyin else { return }
+                if self.hanziCache.count > 60 { self.hanziCache.removeAll() }
+                self.hanziCache[pinyin] = list
+                self.hanziFor = pinyin
+                self.bar.candidates = list
+            }
+        }
+        hanziWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    /// Replaces the typed pinyin in the field with the chosen characters. Returns false when there is nothing to pick.
+    @discardableResult
+    private func commitHanzi(at index: Int) -> Bool {
+        guard hanziMode, index < bar.candidates.count, !hanziFor.isEmpty, hanziFor == pinyinBuffer else { return false }
+        let chosen = bar.candidates[index]
+        flushSync()
+        latin.clear()
+        applyToField("")          // takes the pinyin out of the field
+        ownInsert(chosen)
+        shown = ""
+        cancelHanzi()
+        bar.candidates = []
+        invalidateSuggestion()
+        scheduleMirror()
+        return true
     }
 
     // MARK: - Word suggestions and auto-correct (on device, UITextChecker)
@@ -808,6 +872,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateCandidates() {
+        if hanziMode { return }     // Chinese candidates are managed by scheduleHanzi
         let korean = language == .korean
         guard AppSettings.autoComplete, allowsWordHelp, selection == nil, korean || checkerLanguage != nil else { clearCandidates(); return }
         let word = currentWord()
@@ -836,6 +901,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func applyCandidate(at index: Int) {
         guard index < bar.candidates.count else { return }
+        if language == .chinese { commitHanzi(at: index); return }
         let chosen = bar.candidates[index]
         finishWord()
         guard currentWord() == candidateWord, !candidateWord.isEmpty else { clearCandidates(); return }
@@ -995,6 +1061,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Japanese (romaji) and Chinese (pinyin): letters are composed as one word in the field.
     private func typeLatin(_ s: String) {
+        if s == " ", commitHanzi(at: 0) { return }     // space picks the first character candidate
         invalidateSuggestion()
         if LatinComposer.isLetter(s), let ch = s.first {
             latin.input(Character(ch.lowercased()))
@@ -1011,6 +1078,7 @@ final class KeyboardViewController: UIInputViewController {
         let list = availableLanguages.isEmpty ? languages() : availableLanguages
         let i = list.firstIndex(of: language) ?? 0
         language = list[(i + 1) % list.count]
+        cancelHanzi()
         AppSettings.lastLanguage = languageName
         latin.japanese = language == .japanese
         finishWord()

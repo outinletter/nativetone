@@ -89,4 +89,26 @@ final class NativeToneClient {
         }
         return result
     }
+
+    private struct HanziBody: Encodable { let text: String }
+    private struct HanziReply: Decodable { let candidates: [String] }
+
+    /// Chinese character candidates for typed pinyin, most likely first (at most 3).
+    func hanzi(pinyin: String) async throws -> [String] {
+        let trimmed = pinyin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        guard let base = URL(string: AppSettings.baseURL) else { throw NativeToneError.badURL }
+        var req = URLRequest(url: base.appendingPathComponent("v1/hanzi"), timeoutInterval: 10)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let token = AppSettings.appToken
+        if !token.isEmpty { req.setValue(token, forHTTPHeaderField: "X-App-Token") }
+        req.httpBody = try JSONEncoder().encode(HanziBody(text: trimmed))
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: req) } catch { throw NativeToneError.offline }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let reply = try? JSONDecoder().decode(HanziReply.self, from: data) else { throw NativeToneError.badResponse }
+        return reply.candidates
+    }
 }
