@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CCD34AF7E0678D0F5E60705A"
+               BlueprintIdentifier = "0A061155991E8560F3B06D56"
                BuildableName = "NativeTone.app"
                BlueprintName = "NativeTone"
                ReferencedContainer = "container:NativeTone.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CCD34AF7E0678D0F5E60705A"
+            BlueprintIdentifier = "0A061155991E8560F3B06D56"
             BuildableName = "NativeTone.app"
             BlueprintName = "NativeTone"
             ReferencedContainer = "container:NativeTone.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CCD34AF7E0678D0F5E60705A"
+            BlueprintIdentifier = "0A061155991E8560F3B06D56"
             BuildableName = "NativeTone.app"
             BlueprintName = "NativeTone"
             ReferencedContainer = "container:NativeTone.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CCD34AF7E0678D0F5E60705A"
+            BlueprintIdentifier = "0A061155991E8560F3B06D56"
             BuildableName = "NativeTone.app"
             BlueprintName = "NativeTone"
             ReferencedContainer = "container:NativeTone.xcodeproj">
