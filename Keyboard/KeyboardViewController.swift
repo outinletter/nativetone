@@ -937,7 +937,9 @@ final class KeyboardViewController: UIInputViewController {
               [" ", ".", ",", "?", "!", "\n"].contains(boundary), let lang = checkerLanguage else { return }
         let word = currentWord()
         guard !word.isEmpty, !keptWords.contains(word) else { return }
-        var fix = lexiconMatches(word).first
+        // Contact names are in the lexicon too: one that differs only in capitals ("A", "Will") must not
+        // recapitalize an ordinary word. Real text replacements still apply.
+        var fix = lexiconMatches(word).first { $0.lowercased() != word.lowercased() }
         // Capitals inside a word, and one-letter words, are left as typed (names, acronyms).
         if fix == nil, word.count > 1, !word.dropFirst().contains(where: \.isUppercase) {
             let range = NSRange(location: 0, length: word.utf16.count)
