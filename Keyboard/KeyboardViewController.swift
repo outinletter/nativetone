@@ -596,7 +596,8 @@ final class KeyboardViewController: UIInputViewController {
             case .korean, .japanese, .chinese: longEnough = !trimmed.isEmpty // live translation: any pause converts
             case .english: longEnough = trimmed.split(separator: " ").count >= 2
             }
-            guard hasFullAccess, longEnough,
+            // Text that was just applied (with its parentheses) must not be converted again.
+            guard hasFullAccess, longEnough, !appliedTexts.contains(trimmed),
                   trimmed.count <= AppConfig.maxInputLength else { return }
         } else {
             guard hasFullAccess else {
@@ -610,7 +611,7 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let selectedTone = tone
-        let cacheKey = "fast|\(AppSettings.targetLanguage.rawValue)|\(AppSettings.extraLanguage?.rawValue ?? "-")|\(sourceCode ?? "en")|\(selectedTone.rawValue)|\(AppSettings.explainLanguage.rawValue)|\(trimmed)"
+        let cacheKey = "fast2|\(AppSettings.targetLanguage.rawValue)|\(AppSettings.extraLanguage?.rawValue ?? "-")|\(sourceCode ?? "en")|\(selectedTone.rawValue)|\(AppSettings.explainLanguage.rawValue)|\(trimmed)"
         task?.cancel()
         pending = nil
 
@@ -632,17 +633,28 @@ final class KeyboardViewController: UIInputViewController {
                     source: sourceCode
                 )
                 var r = try await main
+                var complete = true
                 if let extra, extra != AppSettings.targetLanguage {
-                    let second = try await NativeToneClient.shared.rewrite(
-                        text: trimmed, tone: selectedTone, context: nil,
-                        explainLanguage: AppSettings.explainLanguage,
-                        fast: true, source: sourceCode, target: extra)
-                    r = RewriteResult(best: "\(r.best) (\(second.best))", alternatives: r.alternatives, changes: r.changes)
+                    // Translate the sentence that will be sent, not the original, so both halves say the same thing.
+                    // Korean typed by the user needs no round trip: it already is the Korean version.
+                    var gloss: String? = extra == .korean && sourceCode == "ko" ? trimmed : nil
+                    if gloss == nil {
+                        gloss = try? await NativeToneClient.shared.rewrite(
+                            text: r.best, tone: selectedTone, context: nil,
+                            explainLanguage: AppSettings.explainLanguage,
+                            fast: true, source: nil, target: extra).best
+                        complete = gloss != nil
+                    }
+                    if let gloss, gloss != r.best {
+                        r = RewriteResult(best: "\(r.best) (\(gloss))", alternatives: r.alternatives, changes: r.changes)
+                    }
                 }
                 guard let self, !Task.isCancelled else { return }
                 if self.cache.count > 30 { self.cache.removeAll() }
-                self.cache[cacheKey] = r
-                AppSettings.storeResult(r, for: cacheKey)
+                if complete {
+                    self.cache[cacheKey] = r
+                    AppSettings.storeResult(r, for: cacheKey)
+                }
                 self.show(r, line: line, trimmed: trimmed)
             } catch {
                 guard let self, !Task.isCancelled else { return }
