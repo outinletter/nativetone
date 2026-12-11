@@ -37,7 +37,7 @@ App Store Connect에 그대로 붙여 넣는다. 글자 수 제한: 부제 30자
 메신저, 메일, SNS 어디서든 NativeTone 키보드로 입력하다 멈추면 윗줄에 바뀐 문장이 나타나고, ↑ 버튼을 누르면 입력창의 문장이 바로 교체됩니다.
 
 ■ 상황에 맞는 톤
-캐주얼과 학술 두 가지 톤을 전환해, 친구와의 대화부터 격식 있는 글까지 상황에 맞게 보내세요.
+캐주얼과 격식 두 가지 톤을 전환해, 친구와의 대화부터 격식 있는 글까지 상황에 맞게 보내세요.
 
 ■ 교정 기록으로 복습
 바뀐 문장은 기록에 남아 나중에 다시 보며 영어 표현을 익힐 수 있어요.
@@ -70,7 +70,7 @@ Turn on "Also translate (in parentheses)" in Settings and a translation follows 
 Type with the NativeTone keyboard in any messenger, mail or social app pause, and the rewrite appears above the keys. Tap ↑ to replace your sentence.
 
 ■ The right tone
-Switch between Casual and Academic, for chatting with friends or for more formal writing.
+Switch between Casual and Formal, for chatting with friends or for more formal writing.
 
 ■ Review your history
 Rewrites are saved so you can look back and learn the expressions.
@@ -103,7 +103,7 @@ To enable: Settings → General → Keyboard → Keyboards → Add New Keyboard 
 メッセンジャー、メール、SNSなど、どこでもNativeToneキーボードで入力して手を止めると上の行に変換後の文が表示され、↑をタップすると入力欄の文が置き換わります。
 
 ■ シーンに合わせたトーン
-カジュアルとアカデミックの2つのトーンを切り替えて、友だちとの会話から改まった文章まで使い分けられます。
+カジュアルとフォーマルの2つのトーンを切り替えて、友だちとの会話から改まった文章まで使い分けられます。
 
 ■ 履歴で復習
 変換した文は履歴に残るので、あとから見返して英語表現を覚えられます。
@@ -136,7 +136,7 @@ To enable: Settings → General → Keyboard → Keyboards → Add New Keyboard 
 在聊天、邮件、社交 App 中使用 NativeTone 键盘输入，停顿后键盘上方会显示改写结果，点击 ↑ 即可替换原句。
 
 ■ 贴合场景的语气
-可在“随意”和“学术”两种语气之间切换，从朋友聊天到正式文字都适用。
+可在“随意”和“正式”两种语气之间切换，从朋友聊天到正式文字都适用。
 
 ■ 记录便于复习
 转换过的句子会保存在记录中，方便以后回看并学习英语表达。
