@@ -375,7 +375,10 @@ final class SuggestionBarView: UIView, UIGestureRecognizerDelegate {
         let show = free && !candidates.isEmpty
         UIView.performWithoutAnimation {
             candidateStack.isHidden = !show
-            topScroll.isHidden = show
+            // Not isHidden: the stack view would collapse it, and the candidates and the typed row are pinned
+            // to its edges, so the typed text jumped to the right end on every suggestion.
+            topScroll.alpha = show ? 0 : 1
+            topScroll.isUserInteractionEnabled = !show
             for (i, view) in candidateStack.arrangedSubviews.enumerated() {
                 guard let b = view as? UIButton else { continue }
                 b.setTitle(i < candidates.count ? candidates[i] : "", for: .normal)
