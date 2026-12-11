@@ -767,7 +767,11 @@ final class KeyboardViewController: UIInputViewController {
         scheduleMirror()
         scheduleCandidates()
         autoTimer?.invalidate()
-        if hanziMode { scheduleHanzi(); return }
+        if hanziMode {
+            scheduleHanzi()
+            // Pinyin still being chosen, or Chinese into Chinese: nothing to rewrite yet.
+            if !pinyinBuffer.isEmpty || AppSettings.targetLanguage == .chinese { return }
+        }
         guard aiOn, AppSettings.autoSuggest, hasFullAccess else { return }
         autoTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
             self?.triggerRewrite(auto: true)
@@ -776,11 +780,13 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Chinese character candidates (pinyin -> hanzi)
 
-    /// Pinyin typed on the Chinese layout with Chinese as the rewrite language: the typed pinyin is converted to
-    /// characters, offered as candidates above the keys. (With another rewrite language the pinyin is translated instead.)
+    /// Chinese layout: the typed pinyin is converted to characters, offered as candidates above the keys.
+    /// With another rewrite language, the characters are then rewritten like any other sentence.
     private var hanziMode: Bool {
-        language == .chinese && aiOn && hasFullAccess && AppSettings.targetLanguage == .chinese
+        language == .chinese && aiOn && hasFullAccess
     }
+    /// Space, punctuation or return pressed before the candidates arrived: the first one is taken when they do.
+    private var pendingKey: String?
     private var hanziWork: DispatchWorkItem?
     private var hanziTask: Task<Void, Never>?
     private var hanziFor = ""
@@ -791,12 +797,18 @@ final class KeyboardViewController: UIInputViewController {
     private func cancelHanzi() {
         hanziWork?.cancel(); hanziTask?.cancel()
         hanziFor = ""
+        pendingKey = nil
     }
 
-    private func scheduleHanzi() {
+    private var pinyinIsConvertible: Bool {
+        let pinyin = pinyinBuffer
+        return !pinyin.isEmpty && pinyin.count <= 60 && pinyin.allSatisfy { $0.isASCII && ($0.isLetter || $0 == "'") }
+    }
+
+    private func scheduleHanzi(after delay: TimeInterval = 0.25) {
         cancelHanzi()
         let pinyin = pinyinBuffer
-        guard !pinyin.isEmpty, pinyin.count <= 60, pinyin.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "'") }) else {
+        guard pinyinIsConvertible else {
             bar.candidates = []
             return
         }
@@ -805,16 +817,17 @@ final class KeyboardViewController: UIInputViewController {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hanziTask = Task { [weak self] in
-                guard let list = try? await NativeToneClient.shared.hanzi(pinyin: pinyin), !list.isEmpty else { return }
-                guard let self, !Task.isCancelled, self.pinyinBuffer == pinyin else { return }
+                let list = (try? await NativeToneClient.shared.hanzi(pinyin: pinyin)) ?? []
+                guard let self, !Task.isCancelled, self.pinyinBuffer == pinyin, !list.isEmpty else { return }
                 if self.hanziCache.count > 60 { self.hanziCache.removeAll() }
                 self.hanziCache[pinyin] = list
                 self.hanziFor = pinyin
                 self.bar.candidates = list
+                if let key = self.pendingKey { self.commitHanzi(then: key) }
             }
         }
         hanziWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Replaces the typed pinyin in the field with the chosen characters. Returns false when there is nothing to pick.
@@ -830,7 +843,19 @@ final class KeyboardViewController: UIInputViewController {
         cancelHanzi()
         bar.candidates = []
         invalidateSuggestion()
-        scheduleMirror()
+        scheduleAutoSuggest()
+        return true
+    }
+
+    /// Takes the first candidate for a space, punctuation mark or return. Space and return only confirm
+    /// (so return does not send the message before the characters were seen); punctuation is typed after.
+    @discardableResult
+    private func commitHanzi(then key: String) -> Bool {
+        guard commitHanzi(at: 0) else { return false }
+        if key != " " && key != "\n" {
+            ownInsert(key)
+            scheduleAutoSuggest()
+        }
         return true
     }
 
@@ -1075,7 +1100,24 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Japanese (romaji) and Chinese (pinyin): letters are composed as one word in the field.
     private func typeLatin(_ s: String) {
-        if s == " ", commitHanzi(at: 0) { return }     // space picks the first character candidate
+        if hanziMode, !pinyinBuffer.isEmpty, !LatinComposer.isLetter(s) {
+            if s == "'" {                              // syllable separator, as in xi'an
+                invalidateSuggestion()
+                latin.input("'")
+                syncField()
+                scheduleAutoSuggest()
+                return
+            }
+            if commitHanzi(then: s) { return }
+            // Not there yet: wait for them. A second press (offline, no result) leaves the letters as typed.
+            if pendingKey == nil, pinyinIsConvertible {
+                scheduleHanzi(after: 0)
+                pendingKey = s
+                return
+            }
+            cancelHanzi()
+            bar.candidates = []
+        }
         invalidateSuggestion()
         if LatinComposer.isLetter(s), let ch = s.first {
             latin.input(Character(ch.lowercased()))
@@ -1148,6 +1190,11 @@ final class KeyboardViewController: UIInputViewController {
             rows = [["[", "]", "{", "}", "#", "%", "^", "*", "+", "="], ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"], [".", ",", "?", "!", "'"]]
         }
 
+        // Chinese writes with full-width punctuation.
+        let keyRows = language == .chinese && layer != .letters
+            ? rows.map { $0.map { Self.fullWidth[$0] ?? $0 } }
+            : rows
+
         if showsNumberRow {
             let digits = UIStackView()
             digits.axis = .horizontal; digits.spacing = 5; digits.distribution = .fillEqually
@@ -1161,13 +1208,13 @@ final class KeyboardViewController: UIInputViewController {
         // Row 1 defines the reference key width (equal fill).
         let row1 = UIStackView()
         row1.axis = .horizontal; row1.spacing = 5; row1.distribution = .fillEqually
-        let row1Keys = rows[0].map(makeCharKey)
+        let row1Keys = keyRows[0].map(makeCharKey)
         row1Keys.forEach(row1.addArrangedSubview)
         keysStack.addArrangedSubview(row1)
         let ref = row1Keys[0]
 
         // Row 2: centered, same width as row-1 keys.
-        let row2Keys = rows[1].map(makeCharKey)
+        let row2Keys = keyRows[1].map(makeCharKey)
         let row2 = centeredRow(row2Keys)
         keysStack.addArrangedSubview(row2)
         // Constraints across views need a common ancestor, so activate after the row is in the hierarchy.
@@ -1189,7 +1236,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let delete = KeyButton(symbol: "delete.left", style: .special)
         delete.onRepeat = { [weak self] in self?.backspace() }
-        let row3Keys = rows[2].map(makeCharKey)
+        let row3Keys = keyRows[2].map(makeCharKey)
         let row3 = UIStackView(arrangedSubviews: [leftSpecial] + row3Keys + [delete])
         row3.axis = .horizontal; row3.spacing = 5; row3.distribution = .fill
         keysStack.addArrangedSubview(row3) // must be in the hierarchy before cross-view constraints
@@ -1383,6 +1430,11 @@ final class KeyboardViewController: UIInputViewController {
         ret.heightAnchor.constraint(equalTo: del.heightAnchor).isActive = true
         space.heightAnchor.constraint(equalTo: del.heightAnchor, multiplier: 2, constant: 10).isActive = true
     }
+
+    private static let fullWidth: [String: String] = [
+        ".": "。", ",": "，", "?": "？", "!": "！", "/": "、", ":": "：", ";": "；", "(": "（", ")": "）",
+        "\"": "“", "$": "¥", "[": "【", "]": "】", "{": "「", "}": "」", "<": "《", ">": "》", "~": "～",
+    ]
 
     private func makeCharKey(_ ch: String) -> KeyButton {
         let b = KeyButton(title: ch, style: .letter)
