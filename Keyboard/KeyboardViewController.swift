@@ -627,7 +627,7 @@ final class KeyboardViewController: UIInputViewController {
                 async let main = NativeToneClient.shared.rewrite(
                     text: trimmed,
                     tone: selectedTone,
-                    context: nil,
+                    context: AppSettings.recentContext,
                     explainLanguage: AppSettings.explainLanguage,
                     fast: true,
                     source: sourceCode
@@ -694,6 +694,7 @@ final class KeyboardViewController: UIInputViewController {
             for _ in 0..<sel.count { ownDelete() }
             ownInsert(p.result.best)
             AppSettings.queueKeyboardResult(p.result.best, tone: tone)
+            AppSettings.addRecentContext(p.result.best)
             pending = nil
             setSelection(nil)
             bar.set(.idle)
@@ -718,6 +719,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         ownInsert(output)
         AppSettings.queueKeyboardResult(p.result.best, tone: tone)
+        AppSettings.addRecentContext(p.result.best)
         pending = nil
         bar.set(.idle)
         lastApplied = (p.original, output)
@@ -736,6 +738,7 @@ final class KeyboardViewController: UIInputViewController {
         guard before.hasSuffix(a.result) else { return }
         for _ in 0..<a.result.count { ownDelete() }
         ownInsert(a.original)
+        AppSettings.dropLastContext()
         bar.set(.idle)
         updateAutoShift()
         scheduleMirror()
