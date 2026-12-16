@@ -18,7 +18,7 @@ enum Tone: String, CaseIterable, Codable, Identifiable {
     var label: String {
         switch self {
         case .casual: return L("캐주얼", "Casual")
-        case .academic: return L("학술", "Academic")
+        case .academic: return L("격식", "Formal")
         }
     }
 
@@ -26,7 +26,7 @@ enum Tone: String, CaseIterable, Codable, Identifiable {
     var adjective: String {
         switch self {
         case .casual: return L("캐주얼한", "casual")
-        case .academic: return L("전문적이고 학술적인", "professional, academic")
+        case .academic: return L("격식 있는", "formal")
         }
     }
 

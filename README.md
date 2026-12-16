@@ -9,9 +9,9 @@
 ## 구조
 ```
 App/        본 앱 (교정 / 기록 / 설정 / 키보드 안내)
-Keyboard/   키보드 확장 (QWERTY + ✨ 제안 바 + 톤 전환)
+Keyboard/   키보드 확장 (QWERTY + 제안 바·↑ 적용 + 톤 전환)
 Shared/     앱·키보드 공용 (모델, 설정, 서버 클라이언트)
-server/     Claude 프록시 (API 키와 프롬프트는 서버에만 둠)
+server/     번역 프록시: worker.mjs(배포, Cloudflare Workers AI) · server.mjs(로컬 개발용)
 Tools/      generate_project.rb  → NativeTone.xcodeproj 생성
 ```
 
@@ -24,14 +24,15 @@ Tools/      generate_project.rb  → NativeTone.xcodeproj 생성
    ```
 2. 프로젝트 파일은 폴더 구조를 바꾼 뒤 `ruby Tools/generate_project.rb` 로 다시 생성합니다.
 3. Xcode에서 `NativeTone` 스킴 실행. 실기기는 Signing & Capabilities 에서 Team 을 지정하고 두 타깃 모두 App Groups 를 켜세요.
-4. 앱 설정 → 서버 주소 (시뮬레이터 기본값 `http://localhost:8787`, 실기기는 Mac의 LAN 주소 또는 배포 URL).
+4. 서버 주소는 앱 설정이 아니라 `Shared/Settings.swift` 의 `AppConfig.defaultBaseURL` 에 고정돼 있습니다.
 
 ## 키보드 켜기
 설정 → 일반 → 키보드 → 키보드 → 새로운 키보드 추가 → NativeTone → **전체 접근 허용** 켜기.
-입력창에서 🌐 로 전환 → 영어 입력 → ✨ 탭 → 제안 탭하면 문장이 교체됩니다.
+입력창에서 🌐 로 전환 → 입력하다 멈추면 윗줄에 제안 → ↑ 버튼을 누르면 문장이 교체됩니다.
 
 ## 프라이버시 원칙
-- ✨ 를 누른(또는 자동 제안이 켜진) 순간의 현재 줄만 전송
+- 현재 문장(또는 선택한 글)만 전송. 자동 제안(기본 켜짐)이면 입력을 멈출 때, 아니면 제안 바를 탭할 때
+- 중국어 한자 후보를 쓸 때는 자동 제안 설정과 관계없이 입력 중인 병음 전송 (AI 교정을 끄면 아무것도 보내지 않음)
 - 서버는 사용자 텍스트를 저장·로그하지 않음
 - 기록은 기기 로컬에만 저장
 
