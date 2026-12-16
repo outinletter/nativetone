@@ -129,6 +129,8 @@ enum AppSettings {
         static let hasSeenGuide = "hasSeenGuide"
         static let uiLanguage = "uiLanguage"
         static let saveHistory = "saveHistory"
+        static let useRecentContext = "useRecentContext"
+        static let recentContext = "recentContext"
         static let japaneseLayout = "japaneseLayout"
         static let targetLanguage = "targetLanguage"
         static let composeEnglish = "composeEnglish"
@@ -204,7 +206,56 @@ enum AppSettings {
         if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Key.resultCache) }
     }
 
-    static func clearResultCache() { defaults.removeObject(forKey: Key.resultCache) }
+    static func clearResultCache() {
+        defaults.removeObject(forKey: Key.resultCache)
+        clearRecentContext()
+    }
+
+    /// Sentences applied in the last 10 minutes, sent along with the next rewrite (default on).
+    /// The keyboard cannot tell which app it is typing into, so this is one list for all apps.
+    static var useRecentContext: Bool {
+        get { defaults.object(forKey: Key.useRecentContext) as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: Key.useRecentContext)
+            if !newValue { clearRecentContext() }
+        }
+    }
+
+    private struct ContextLine: Codable {
+        let text: String
+        let date: Date
+    }
+
+    private static var contextLines: [ContextLine] {
+        let data = defaults.data(forKey: Key.recentContext) ?? Data()
+        let list = (try? JSONDecoder().decode([ContextLine].self, from: data)) ?? []
+        return list.filter { Date().timeIntervalSince($0.date) < 600 }
+    }
+
+    private static func storeContext(_ lines: [ContextLine]) {
+        if let data = try? JSONEncoder().encode(lines) { defaults.set(data, forKey: Key.recentContext) }
+    }
+
+    static func addRecentContext(_ text: String) {
+        guard useRecentContext else { return }
+        // Leave out the parenthesis translation; it only repeats the sentence.
+        var sentence = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if extraLanguage != nil, sentence.hasSuffix(")"), let open = sentence.range(of: " (", options: .backwards) {
+            sentence = String(sentence[..<open.lowerBound])
+        }
+        storeContext(Array((contextLines + [ContextLine(text: String(sentence.prefix(100)), date: Date())]).suffix(5)))
+    }
+
+    static func dropLastContext() { storeContext(Array(contextLines.dropLast())) }
+
+    static func clearRecentContext() { defaults.removeObject(forKey: Key.recentContext) }
+
+    static var recentContext: String? {
+        guard useRecentContext else { return nil }
+        let lines = contextLines.map(\.text)
+        guard !lines.isEmpty else { return nil }
+        return "My own earlier messages in this conversation, oldest first:\n" + lines.joined(separator: "\n")
+    }
 
     static var japaneseLayout: JapaneseLayout {
         get { JapaneseLayout(rawValue: defaults.string(forKey: Key.japaneseLayout) ?? "") ?? .kana }

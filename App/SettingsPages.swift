@@ -77,6 +77,7 @@ struct InputLanguagesPage: View {
 struct TypingPage: View {
     @State private var aiEnabled = AppSettings.aiEnabled
     @State private var autoSuggest = AppSettings.autoSuggest
+    @State private var useRecentContext = AppSettings.useRecentContext
     @State private var autoComplete = AppSettings.autoComplete
     @State private var autoCorrect = AppSettings.autoCorrect
     @State private var autoCapitalize = AppSettings.autoCapitalize
@@ -87,8 +88,9 @@ struct TypingPage: View {
             Section {
                 Toggle(L("AI 교정", "AI rewriting"), isOn: $aiEnabled)
                 Toggle(L("입력하면 자동으로 교정", "Auto-suggest while typing"), isOn: $autoSuggest)
+                Toggle(L("최근 문장 맥락 참고", "Use recent sentences"), isOn: $useRecentContext)
             } footer: {
-                Text(L("자동 교정을 켜면 입력을 멈출 때 현재 문장이 서버로 전송돼요. 중국어 한자 후보는 자동 교정을 꺼도 병음을 전송해요. AI 교정을 끄면 아무것도 보내지 않아요.", "With auto-suggest on, the current sentence is sent to the server when you pause. Chinese character suggestions send pinyin even with auto-suggest off. With AI rewriting off, nothing is sent."))
+                Text(L("자동 교정을 켜면 입력을 멈출 때 현재 문장이 서버로 전송돼요. 중국어 한자 후보는 자동 교정을 꺼도 병음을 전송해요. AI 교정을 끄면 아무것도 보내지 않아요. 최근 문장 맥락을 켜면 10분 안에 적용한 문장(최대 5개)을 함께 보내 말투와 흐름을 맞춰요. 기기에만 보관하고 앱을 구분하지 않아요.", "With auto-suggest on, the current sentence is sent to the server when you pause. Chinese character suggestions send pinyin even with auto-suggest off. With AI rewriting off, nothing is sent. With recent sentences on, up to 5 sentences you applied in the last 10 minutes are sent along to keep tone and flow. They are kept on this device only and are not separated by app."))
             }
             .listRowBackground(Theme.surface)
 
@@ -101,6 +103,7 @@ struct TypingPage: View {
             .listRowBackground(Theme.surface)
         }
         .onChange(of: aiEnabled) { AppSettings.aiEnabled = $1 }
+        .onChange(of: useRecentContext) { AppSettings.useRecentContext = $1 }
         .onChange(of: autoSuggest) { AppSettings.autoSuggest = $1 }
         .onChange(of: autoComplete) { AppSettings.autoComplete = $1 }
         .onChange(of: autoCorrect) { AppSettings.autoCorrect = $1 }

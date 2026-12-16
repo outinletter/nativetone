@@ -132,7 +132,7 @@ struct RootView: View {
 
     private var privacySection: some View {
         Section {
-            Text(L("교정할 때는 지금 쓰는 문장만 서버로 전송해요. 자동 교정이 켜져 있으면 입력을 멈출 때 전송돼요. 키 입력은 저장하거나 기록하지 않고, 비밀번호 입력창에서는 키보드가 자동으로 꺼져요.", "Only the current sentence is sent for rewriting; with auto-suggest on, it is sent when you pause. Keystrokes are never stored, and the keyboard turns off automatically in password fields."))
+            Text(L("교정할 때는 지금 쓰는 문장과, 맥락 참고를 켜 둔 경우 10분 안에 적용한 문장을 서버로 전송해요. 자동 교정이 켜져 있으면 입력을 멈출 때 전송돼요. 키 입력은 저장하거나 기록하지 않고, 비밀번호 입력창에서는 키보드가 자동으로 꺼져요.", "The current sentence is sent for rewriting, plus sentences you applied in the last 10 minutes when recent context is on; with auto-suggest on, it is sent when you pause. Keystrokes are never stored, and the keyboard turns off automatically in password fields."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Link(L("개인정보 처리방침", "Privacy policy"), destination: URL(string: "https://outinletter.github.io/privacy-policy/nativetone.html")!)
