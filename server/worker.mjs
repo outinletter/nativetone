@@ -61,14 +61,15 @@ Output ONLY this JSON object and nothing else: {"c": [string, string, string]}
 "c" holds up to 3 different conversions of the WHOLE input, the most likely first.`;
 
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-// Used only when the main model returns an error. A slow answer is simply waited for.
+// gpt-oss-120b: Chinese candidates (the app waits only 10 s for them), and translation when the main model errors.
 const FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
 
-async function runModel(env, params) {
+// The second model is called only if the first returns an error; a slow answer is simply waited for.
+async function runModel(env, params, first = env.NATIVETONE_MODEL || DEFAULT_MODEL, second = FALLBACK_MODEL) {
   try {
-    return await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, params);
+    return await env.AI.run(first, params);
   } catch {
-    return env.AI.run(FALLBACK_MODEL, params);
+    return env.AI.run(second, params);
   }
 }
 
@@ -82,7 +83,7 @@ async function hanzi(env, text, attempt = 0) {
       { role: 'system', content: HANZI_PROMPT },
       { role: 'user', content: JSON.stringify({ pinyin: text }) },
     ],
-  });
+  }, FALLBACK_MODEL, DEFAULT_MODEL);
   const out = typeof data?.response === 'string' ? data.response : data?.choices?.[0]?.message?.content || '';
   let parsed = [];
   try { const c = extractJSON(out).c; parsed = Array.isArray(c) ? c : []; } catch { /* retried below */ }
@@ -154,7 +155,7 @@ export default {
     try {
       const { pathname } = new URL(req.url);
       if (req.method === 'GET' && pathname === '/health') {
-        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || DEFAULT_MODEL, fallback: FALLBACK_MODEL, ai: !!env.AI });
+        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || DEFAULT_MODEL, fallback: FALLBACK_MODEL, hanzi: FALLBACK_MODEL, ai: !!env.AI });
       }
       if (req.method === 'POST' && pathname === '/v1/hanzi') {
         const appTokenH = env.NATIVETONE_APP_TOKEN || '';
