@@ -61,28 +61,14 @@ Output ONLY this JSON object and nothing else: {"c": [string, string, string]}
 "c" holds up to 3 different conversions of the WHOLE input, the most likely first.`;
 
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-// Takes over when the main model is slow or fails: it is usually fast, but some calls take 10-60 s.
+// Used only when the main model returns an error. A slow answer is simply waited for.
 const FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
-const HEDGE_MS = 4000;
 
-// First successful answer wins. The fallback starts after HEDGE_MS, or at once if the main model errors.
 async function runModel(env, params) {
-  let timer;
-  let startFallback;
-  const gate = new Promise((resolve) => {
-    startFallback = resolve;
-    timer = setTimeout(resolve, HEDGE_MS);
-  });
-  let done = false;
-  const main = env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, params);
-  main.catch(() => startFallback());
-  const fallback = gate.then(() => (done ? Promise.reject(new Error('not needed')) : env.AI.run(FALLBACK_MODEL, params)));
   try {
-    return await Promise.any([main, fallback]);
-  } finally {
-    done = true;
-    clearTimeout(timer);
-    startFallback();
+    return await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, params);
+  } catch {
+    return env.AI.run(FALLBACK_MODEL, params);
   }
 }
 
