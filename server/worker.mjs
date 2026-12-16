@@ -60,8 +60,34 @@ Examples: "nihao" -> {"c":["你好"]}; "woaini" -> {"c":["我爱你"]}; "xiexie"
 Output ONLY this JSON object and nothing else: {"c": [string, string, string]}
 "c" holds up to 3 different conversions of the WHOLE input, the most likely first.`;
 
+const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+// Takes over when the main model is slow or fails: it is usually fast, but some calls take 10-60 s.
+const FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
+const HEDGE_MS = 4000;
+
+// First successful answer wins. The fallback starts after HEDGE_MS, or at once if the main model errors.
+async function runModel(env, params) {
+  let timer;
+  let startFallback;
+  const gate = new Promise((resolve) => {
+    startFallback = resolve;
+    timer = setTimeout(resolve, HEDGE_MS);
+  });
+  let done = false;
+  const main = env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, params);
+  main.catch(() => startFallback());
+  const fallback = gate.then(() => (done ? Promise.reject(new Error('not needed')) : env.AI.run(FALLBACK_MODEL, params)));
+  try {
+    return await Promise.any([main, fallback]);
+  } finally {
+    done = true;
+    clearTimeout(timer);
+    startFallback();
+  }
+}
+
 async function hanzi(env, text, attempt = 0) {
-  const data = await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, {
+  const data = await runModel(env, {
     max_tokens: 200,
     chat_template_kwargs: { enable_thinking: false },
     reasoning_effort: 'low',
@@ -111,11 +137,10 @@ function normalize(obj) {
   return { best, alternatives, changes };
 }
 
-const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
 async function rewrite(env, request, attempt = 0) {
   const { text, tone, context, explainLanguage, fast, source, target } = request;
-  const data = await env.AI.run(env.NATIVETONE_MODEL || DEFAULT_MODEL, {
+  const data = await runModel(env, {
     max_tokens: fast ? 1200 : 2500,
     chat_template_kwargs: { enable_thinking: false },
     reasoning_effort: 'low',
@@ -143,7 +168,7 @@ export default {
     try {
       const { pathname } = new URL(req.url);
       if (req.method === 'GET' && pathname === '/health') {
-        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || DEFAULT_MODEL, ai: !!env.AI });
+        return json(200, { ok: true, mock: false, model: env.NATIVETONE_MODEL || DEFAULT_MODEL, fallback: FALLBACK_MODEL, ai: !!env.AI });
       }
       if (req.method === 'POST' && pathname === '/v1/hanzi') {
         const appTokenH = env.NATIVETONE_APP_TOKEN || '';
