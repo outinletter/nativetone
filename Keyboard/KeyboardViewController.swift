@@ -495,6 +495,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The word is done (space, punctuation, return, cursor move, language switch): its text simply stays in the field.
     private func finishWord() {
+        if language == .japanese, latin.finalizeN() { syncField() }
         flushSync()
         if !composer.isEmpty { applyToField(composer.text) }   // the syllable shown in the bar goes into the field
         composeClear()
@@ -913,6 +914,15 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateCandidates() {
         if hanziMode { return }     // Chinese candidates are managed by scheduleHanzi
+        if language == .japanese {
+            // Emoji that fit the end of the kana typed so far; they go in after the text when tapped.
+            let typed = String(latin.text.prefix(latin.caretIndex))
+            guard AppSettings.autoComplete, allowsWordHelp, selection == nil else { clearCandidates(); return }
+            let found = JapaneseEmoji.suggestions(endingOf: typed)
+            candidateWord = ""
+            bar.candidates = found
+            return
+        }
         let korean = language == .korean
         guard AppSettings.autoComplete, allowsWordHelp, selection == nil, korean || checkerLanguage != nil else { clearCandidates(); return }
         let word = currentWord()
@@ -943,6 +953,14 @@ final class KeyboardViewController: UIInputViewController {
         guard index < bar.candidates.count else { return }
         if language == .chinese { commitHanzi(at: index); return }
         let chosen = bar.candidates[index]
+        if language == .japanese {
+            finishWord()
+            invalidateSuggestion()
+            ownInsert(chosen)
+            clearCandidates()
+            scheduleAutoSuggest()
+            return
+        }
         finishWord()
         guard currentWord() == candidateWord, !candidateWord.isEmpty else { clearCandidates(); return }
         invalidateSuggestion()
@@ -1103,6 +1121,13 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Japanese (romaji) and Chinese (pinyin): letters are composed as one word in the field.
     private func typeLatin(_ s: String) {
+        if language == .japanese, s == "'", latin.raw.hasSuffix("n") {   // n' keeps ん apart from the next vowel: kan'i
+            invalidateSuggestion()
+            latin.input("'")
+            syncField()
+            scheduleAutoSuggest()
+            return
+        }
         if hanziMode, !pinyinBuffer.isEmpty, !LatinComposer.isLetter(s) {
             if s == "'" {                              // syllable separator, as in xi'an
                 invalidateSuggestion()

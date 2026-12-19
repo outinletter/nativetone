@@ -22,6 +22,13 @@ struct LatinComposer {
     }
 
     mutating func clear() { raw = ""; suffix = "" }
+
+    /// A word ending in a lone "n" (nihon) is done: the n becomes ん. Returns true when the text changed.
+    mutating func finalizeN() -> Bool {
+        guard japanese, suffix.isEmpty, left.hasSuffix("n") else { return false }
+        raw = String(left.dropLast()) + "ん"
+        return true
+    }
     mutating func input(_ ch: Character) { raw.append(ch) }
     mutating func commitLiteral(_ s: String) { raw += s }
     mutating func backspace() { if !raw.isEmpty { raw.removeLast() } }
@@ -77,7 +84,17 @@ enum Romaji {
         }
         t["she"] = "しぇ"; t["che"] = "ちぇ"; t["je"] = "じぇ"
         t["fa"] = "ふぁ"; t["fi"] = "ふぃ"; t["fe"] = "ふぇ"; t["fo"] = "ふぉ"
-        t["xtu"] = "っ"; t["ltu"] = "っ"
+        t["xtu"] = "っ"; t["ltu"] = "っ"; t["xtsu"] = "っ"; t["ltsu"] = "っ"
+        // Small kana (xa / la ...), loanword sounds and a few rarer syllables.
+        for p in ["x", "l"] {
+            for (i, v) in "aiueo".enumerated() { t[p + String(v)] = ["ぁ", "ぃ", "ぅ", "ぇ", "ぉ"][i] }
+            t[p + "ya"] = "ゃ"; t[p + "yu"] = "ゅ"; t[p + "yo"] = "ょ"; t[p + "wa"] = "ゎ"
+        }
+        for (i, v) in "aiueo".enumerated() { t["v" + String(v)] = ["ゔぁ", "ゔぃ", "ゔ", "ゔぇ", "ゔぉ"][i] }
+        for (k, v) in [("tsa", "つぁ"), ("tsi", "つぃ"), ("tse", "つぇ"), ("tso", "つぉ"), ("thi", "てぃ"), ("thu", "てゅ"),
+                       ("dhi", "でぃ"), ("dhu", "でゅ"), ("twu", "とぅ"), ("dwu", "どぅ"), ("wi", "うぃ"), ("we", "うぇ"),
+                       ("kwa", "くぁ"), ("gwa", "ぐぁ"), ("ye", "いぇ"), ("fyu", "ふゅ"),
+                       ("ca", "か"), ("ci", "し"), ("cu", "く"), ("ce", "せ"), ("co", "こ")] { t[k] = v }
         return t
     }()
 
@@ -91,16 +108,22 @@ enum Romaji {
         while i < s.count {
             let c = s[i]
             if let p = punctuation[c] { out += p; i += 1; continue }
+            if c == "n", i + 1 < s.count, s[i + 1] == "\'" { out += "ん"; i += 2; continue }   // n' keeps ん apart: kan'i
             guard c.isLetter, c.isASCII else { out.append(c); i += 1; continue }
 
             let next: Character? = i + 1 < s.count ? s[i + 1] : nil
             if let n = next, n == c, c != "n", !vowels.contains(c) { out += "っ"; i += 1; continue }
             if c == "n" {
-                if next == "n" { out += "ん"; i += 2; continue }
+                if next == "n" {
+                    // "konna": the second n belongs to the next syllable when a vowel or y follows it.
+                    let after: Character? = i + 2 < s.count ? s[i + 2] : nil
+                    if let a = after, vowels.contains(a) || a == "y" { out += "ん"; i += 1 } else { out += "ん"; i += 2 }
+                    continue
+                }
                 if let n = next, !vowels.contains(n), n != "y" { out += "ん"; i += 1; continue }
             }
             var matched = false
-            for len in stride(from: min(3, s.count - i), through: 1, by: -1) {
+            for len in stride(from: min(4, s.count - i), through: 1, by: -1) {
                 if let k = table[String(s[i..<i + len])] { out += k; i += len; matched = true; break }
             }
             if !matched { out.append(c); i += 1 } // pending consonant is shown as typed
