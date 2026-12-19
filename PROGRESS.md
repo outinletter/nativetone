@@ -7,14 +7,13 @@
 - iOS 번역 키보드 · `/Volumes/Data/Project/NativeTone` · `NativeTone.xcodeproj`, 스킴 `NativeTone`(앱)·`NativeToneKeyboard`(키보드 확장) · 먼저 읽을 문서 `README.md`
 
 ## 현재 상태 (2026-12-19 기준)
-- 1.4.3 출시됨. **1.4.4(빌드 22, 맥락 참고·서류가방 아이콘) 12-17 심사 제출·대기**(자동 출시), 처리방침 갱신 게시. 기기 확인 안 됨.
-- 일본어 입력 보강(다음 버전, 빌드 번호 미증가·기기 확인 전): 이모지 추천(한자 아님, 기기 내 사전), 로마자 표 보강. 12-19 커밋·푸시.
+- 1.4.4 출시됨(12-18 승인). **1.4.5(빌드 23, 일본어 이모지 추천·로마자 보강) 12-20 심사 제출·대기**(자동 출시). 기기 확인 안 됨.
 - 번역 서버(main 배포): 번역 Gemma 4, 한자 후보 gpt-oss-120b, 다른 모델은 오류일 때만 대체. 번역이 가끔 20~30초 초과(원인 미확인).
 
 ## 다음 할 일
 - [ ] 일본어 기기 확인: 가나로 "ありがとう" 입력 시 이모지 3개가 윗줄에 뜨고 탭하면 글 뒤에 들어가는지(AI 제안이 뜨면 윗줄이 바뀌어 사라짐), 로마자 `dhisuku`·`xa`·`vu`·`konna`·`nihon`+스페이스(ん) — `Keyboard/JapaneseEmoji.swift`, `LatinComposer.swift Romaji`
 - [ ] 일본어 남은 보완: 가나→한자 변환 후보(서버 또는 기기 내 사전), 학습·사용자 사전, 顔文字 키, 작성 중 커서 이동
-- [ ] 1.4.4 심사 결과 확인. 블로그 글·`Marketing/app-store` 문구에 맥락 전송 반영
+- [ ] 1.4.5 심사 결과 확인. 블로그 글·`Marketing/app-store` 문구에 맥락 전송 반영
 - [ ] 빌드 22 기기 확인: 맥락 참고(대명사 이어짐·되돌리기), 서류가방 아이콘, 괄호 번역 — `Shared/Settings.swift addRecentContext`
 - [ ] 중국어: 교정 언어 영어에서도 한자 후보, 후보 전 스페이스·부호·return, 전각 부호 자판, `xi'an`, 후보 막대(3개·탭/스페이스 확정·백스페이스) — `Keyboard/KeyboardViewController.swift typeLatin/commitHanzi/scheduleHanzi`
 - [ ] 키보드 입력: 아랫줄 글자 튐·윗줄 후보 눌림(`SuggestionBarView.renderCandidates`), 영어 "a "→"A" 변환, 키 틈·끝 키 연타 누락, 영어 자동 수정(백스페이스 되돌리기)·자동완성, 한글 자동완성(`KoreanWords.swift`), 키 크게 보기 끄면 연타 속도, 스페이스 두 번 마침표
@@ -31,6 +30,7 @@
 - 톤 이름 "학술"→"격식"(저장값 academic 유지). 처리방침 https://outinletter.github.io/privacy-policy/nativetone.html, 지원 …/nativetone-support.html
 
 ## 최근 변경
+- 2026-12-20 — 1.4.5(23) 업로드·심사 제출(일본어 이모지·로마자) / 심사 결과, 기기 확인
 - 2026-12-19 — 일본어 이모지 추천·로마자 표 보강(nn 처리, 끝 n→ん) / 기기 확인, 한자 변환 후보
 - 2026-12-17 — 처리방침 게시, 1.4.4 심사 제출 / 심사 결과·기기 확인
 - 2026-12-16 — 중국어 재검증·한자 후보 gpt-oss-120b 배포, 지연 대비 대체 모델·main 병합으로 서버 복구, 1.4.4(22) 업로드
